@@ -37,7 +37,7 @@
 
 ### 2. 配置嘉立创账号和密码  
 1. 进入你 Fork 的仓库，点击 **Settings** → **Secrets** → **New repository secret**。  
-2. 添加以下两个密钥：  
+2. 添加以下 Repository Secret：  
    - **Name**: `JLC_ACCOUNTS_JSON`
      **Value**: 使用 JSON 数组保存账号，每个账号包含 `username` 和 `password`，例如：
 
@@ -111,7 +111,7 @@ cd jlc-auto-sign
 2. 安装Python依赖
 
 ```bash
-pip install selenium requests
+pip install -r requirements.txt
 ```
 
 3. 安装ChromeDriver
