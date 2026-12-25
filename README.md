@@ -18,7 +18,7 @@
 
 支持自动领取7日礼包和每月礼包
 
-支持自动过滑块验证
+检测到滑块验证时会停止该账号并提示人工处理，不会自动绕过验证码。
 
 支持自动通过登录信息抓包X-JLC-AccessToken和secretkey实现金豆签到
 
@@ -38,10 +38,17 @@
 ### 2. 配置嘉立创账号和密码  
 1. 进入你 Fork 的仓库，点击 **Settings** → **Secrets** → **New repository secret**。  
 2. 添加以下两个密钥：  
-   - **Name**: `JLC_USERNAME`  
-     **Value**: 你的嘉立创登录账户邮箱/手机号/客编，多账号用英文逗号分割，要和密码一一对应
-   - **Name**: `JLC_PASSWORD`  
-     **Value**: 你的嘉立创登录密码，多账号用英文逗号分割，要和账号一一对应
+   - **Name**: `JLC_ACCOUNTS_JSON`
+     **Value**: 使用 JSON 数组保存账号，每个账号包含 `username` 和 `password`，例如：
+
+     ```json
+     [
+       {"username": "账号1", "password": "密码1"},
+       {"username": "账号2", "password": "密码2"}
+     ]
+     ```
+
+     建议使用此方式，密码中即使包含英文逗号也不会拆分错位。旧版 `JLC_USERNAME` 和 `JLC_PASSWORD` 两个 Secret 仍然兼容（账号和密码分别用英文逗号分隔）。
 
 ![步骤2](img/2.jpg)
 
@@ -60,8 +67,7 @@
 ---
 
 ### 4. 定时自动化执行  
-在 `.github/workflows/main.yml` 文件中，根据注释修改自动签到时间。  
-如果不修改，默认自动签到时间为北京时间早上 7 点（23:00 UTC）和晚上 19 点（11:00 UTC）
+在 `.github/workflows/main.yml` 文件中，根据注释修改自动签到时间。当前配置为 UTC 11:00 和 17:00（台湾/北京时间 19:00 和次日 01:00）。
 
 实际运行时间会比设置时间延迟一小时以内，具体取决于当时 GitHub 资源占用情况。
 
@@ -121,7 +127,13 @@ pip install selenium requests
 5. 运行脚本
 
 ```bash
-python jlc.py 账号1,账号2,账号3... 密码1,密码2,密码3...
+先通过本机的安全环境变量或密码管理器设置 `JLC_ACCOUNTS_JSON`，内容格式与上面的 JSON 示例相同，再运行：
+
+```bash
+python jlc.py
+```
+
+不要把真实账号密码写入源码、提交到 Git，或作为命令行参数传递。每个账号每次执行都会使用独立的临时 Chrome 配置目录，执行结束后自动清理；GitHub Actions 的运行环境是临时环境，不会持久保存这些 Cookie。
 ```
 
 ---
