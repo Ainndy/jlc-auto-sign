@@ -585,46 +585,48 @@ def sign_in_account(username, password, account_index, total_accounts, retry_cou
     log(f"开始处理账号 {account_index}/{total_accounts}{retry_label}")
     
     profile_dir = tempfile.mkdtemp(prefix=f"jlc-account-{account_index}-")
-    chrome_options = Options()
-    chrome_options.add_argument("--headless=new")
-    chrome_options.add_argument("--no-sandbox")
-    chrome_options.add_argument("--disable-dev-shm-usage")
-    chrome_options.add_argument("--disable-gpu")
-    chrome_options.add_argument("--window-size=1920,1080")
-    chrome_options.add_argument(f"--user-data-dir={profile_dir}")
-    chrome_options.add_argument("--blink-settings=imagesEnabled=false")  # 禁用图像加载
+    driver = None
 
-    caps = DesiredCapabilities.CHROME
-    caps['goog:loggingPrefs'] = {'performance': 'ALL'}
-    
-    driver = webdriver.Chrome(options=chrome_options, desired_capabilities=caps)
-    
-    wait = WebDriverWait(driver, 25)
-    
     # 记录详细结果
     result = {
         'account_index': account_index,
         'nickname': '未知',
         'oshwhub_status': '未知',
         'oshwhub_success': False,
-        'initial_points': 0,      # 签到前积分
-        'final_points': 0,        # 签到后积分
-        'points_reward': 0,       # 本次获得积分
-        'reward_results': [],     # 礼包领取结果
+        'initial_points': 0,
+        'final_points': 0,
+        'points_reward': 0,
+        'reward_results': [],
         'jindou_status': '未知',
         'jindou_success': False,
         'initial_jindou': 0,
         'final_jindou': 0,
         'jindou_reward': 0,
-        'has_jindou_reward': False,  # 金豆是否有额外奖励
+        'has_jindou_reward': False,
         'token_extracted': False,
         'secretkey_extracted': False,
         'retry_count': retry_count,
         'is_final_retry': is_final_retry,
-        'password_error': False  #标记密码错误
+        'password_error': False,
+        'manual_verification': False
     }
 
     try:
+        chrome_options = Options()
+        chrome_options.add_argument("--headless=new")
+        chrome_options.add_argument("--no-sandbox")
+        chrome_options.add_argument("--disable-dev-shm-usage")
+        chrome_options.add_argument("--disable-gpu")
+        chrome_options.add_argument("--window-size=1920,1080")
+        chrome_options.add_argument(f"--user-data-dir={profile_dir}")
+        chrome_options.add_argument("--blink-settings=imagesEnabled=false")
+
+        caps = DesiredCapabilities.CHROME
+        caps['goog:loggingPrefs'] = {'performance': 'ALL'}
+
+        driver = webdriver.Chrome(options=chrome_options, desired_capabilities=caps)
+        wait = WebDriverWait(driver, 25)
+
         # 1. 确保进入登录页面
         if not ensure_login_page(driver, account_index):
             result['oshwhub_status'] = '无法进入登录页'
@@ -690,6 +692,7 @@ def sign_in_account(username, password, account_index, total_accounts, retry_cou
             )
             log(f"账号 {account_index} - 检测到滑块验证，需要人工完成；本次跳过该账号")
             result['oshwhub_status'] = '需要人工验证'
+            result['manual_verification'] = True
             return result
         except Exception:
             pass
@@ -846,10 +849,11 @@ def sign_in_account(username, password, account_index, total_accounts, retry_cou
         log(f"账号 {account_index} - ? 程序执行错误: {e}")
         result['oshwhub_status'] = '执行异常'
     finally:
-        try:
-            driver.quit()
-        except Exception:
-            pass
+        if driver is not None:
+            try:
+                driver.quit()
+            except Exception:
+                pass
         shutil.rmtree(profile_dir, ignore_errors=True)
         log(f"账号 {account_index} - 浏览器已关闭，临时会话目录已清理")
     
@@ -882,7 +886,8 @@ def process_single_account(username, password, account_index, total_accounts):
         'secretkey_extracted': False,
         'retry_count': 0,  # 记录最后使用的retry_count
         'is_final_retry': False,
-        'password_error': False  # 标记密码错误
+        'password_error': False,  # 标记密码错误
+        'manual_verification': False
     }
     
     merged_success = {'oshwhub': False, 'jindou': False}
@@ -890,11 +895,17 @@ def process_single_account(username, password, account_index, total_accounts):
     for attempt in range(max_retries + 1):  # 第一次执行 + 重试次数
         result = sign_in_account(username, password, account_index, total_accounts, retry_count=attempt)
         
-        # 如果检测到密码错误，立即停止重试
+        # 密码错误或需要人工验证时，不重复提交登录请求。
         if result.get('password_error'):
             merged_result['password_error'] = True
             merged_result['oshwhub_status'] = '密码错误'
             merged_result['nickname'] = '未知'
+            break
+
+        if result.get('manual_verification'):
+            merged_result['manual_verification'] = True
+            merged_result['oshwhub_status'] = '需要人工验证'
+            merged_result['retry_count'] = result['retry_count']
             break
         
         # 合并开源平台结果：如果本次成功且之前未成功，则更新
@@ -950,7 +961,7 @@ def execute_final_retry_for_failed_accounts(all_results, usernames, passwords, t
     # 找出需要最终重试的账号（排除密码错误的）
     failed_accounts = []
     for i, result in enumerate(all_results):
-        if (not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False):
+        if (not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False) and not result.get('manual_verification', False):
             failed_accounts.append({
                 'index': i,
                 'account_index': result['account_index'],
@@ -1216,7 +1227,7 @@ def main():
             time.sleep(wait_time)
     
     # 检查是否有失败的账号，执行最终重试（排除密码错误的）
-    has_failed_accounts = any((not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False) for result in all_results)
+    has_failed_accounts = any((not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False) and not result.get('manual_verification', False) for result in all_results)
     
     if has_failed_accounts:
         all_results = execute_final_retry_for_failed_accounts(all_results, usernames, passwords, total_accounts)
