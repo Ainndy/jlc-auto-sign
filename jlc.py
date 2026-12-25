@@ -3,12 +3,12 @@ import sys
 import time
 import json
 import tempfile
+import shutil
 import random
 import requests
 from datetime import datetime, timedelta
 from selenium import webdriver
 from selenium.webdriver.common.by import By
-from selenium.webdriver import ActionChains
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.desired_capabilities import DesiredCapabilities
 from selenium.webdriver.support.ui import WebDriverWait
@@ -58,7 +58,7 @@ def extract_token_from_local_storage(driver):
     try:
         token = driver.execute_script("return window.localStorage.getItem('X-JLC-AccessToken');")
         if token:
-            log(f"? 成功从 localStorage 提取 token: {token[:30]}...")
+            log("? 已从 localStorage 获取访问凭据（内容已隐藏）")
             return token
         else:
             alternative_keys = [
@@ -70,7 +70,7 @@ def extract_token_from_local_storage(driver):
             for key in alternative_keys:
                 token = driver.execute_script(f"return window.localStorage.getItem('{key}');")
                 if token:
-                    log(f"? 从 localStorage 的 {key} 提取到 token: {token[:30]}...")
+                    log(f"? 已从 localStorage 的 {key} 获取访问凭据（内容已隐藏）")
                     return token
     except Exception as e:
         log(f"? 从 localStorage 提取 token 失败: {e}")
@@ -104,7 +104,7 @@ def extract_secretkey_from_devtools(driver):
                         )
                         
                         if secretkey:
-                            log(f"? 从请求中提取到 secretkey: {secretkey[:20]}...")
+                            log("? 已从网络请求获取会话密钥（内容已隐藏）")
                             return secretkey
                 
                 elif message_type == 'Network.responseReceived':
@@ -121,7 +121,7 @@ def extract_secretkey_from_devtools(driver):
                         )
                         
                         if secretkey:
-                            log(f"? 从响应中提取到 secretkey: {secretkey[:20]}...")
+                            log("? 已从网络响应获取会话密钥（内容已隐藏）")
                             return secretkey
                             
             except:
@@ -527,86 +527,18 @@ def get_user_nickname_from_api(driver, account_index):
         return None
 
 def ensure_login_page(driver, account_index):
-    """确保进入登录页面，如果未检测到登录页面则重启浏览器"""
-    max_restarts = 5
-    restarts = 0
-    
-    while restarts < max_restarts:
-        try:
-            driver.get("https://oshwhub.com/sign_in")
-            log(f"账号 {account_index} - 已打开 JLC 签到页")
-            
-            WebDriverWait(driver, 10).until(lambda d: "passport.jlc.com/login" in d.current_url)
-            current_url = driver.current_url
-
-            # 检查是否在登录页面
-            if "passport.jlc.com/login" in current_url:
-                log(f"账号 {account_index} - ? 检测到未登录状态")
-                return True
-            else:
-                restarts += 1
-                if restarts < max_restarts:
-                    # 静默重启浏览器
-                    driver.quit()
-                    
-                    # 重新初始化浏览器
-                    chrome_options = Options()
-                    chrome_options.add_argument("--headless=new")
-                    chrome_options.add_argument("--no-sandbox")
-                    chrome_options.add_argument("--disable-dev-shm-usage")
-                    chrome_options.add_argument("--disable-gpu")
-                    chrome_options.add_argument("--window-size=1920,1080")
-                    chrome_options.add_argument(f"--user-data-dir={tempfile.mkdtemp()}")
-                    chrome_options.add_argument("--disable-blink-features=AutomationControlled")
-                    chrome_options.add_argument("--blink-settings=imagesEnabled=false")
-                    chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
-                    chrome_options.add_experimental_option('useAutomationExtension', False)
-
-                    caps = DesiredCapabilities.CHROME
-                    caps['goog:loggingPrefs'] = {'performance': 'ALL'}
-                    
-                    driver = webdriver.Chrome(options=chrome_options, desired_capabilities=caps)
-                    driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-                    
-                    # 静默等待后继续循环
-                    time.sleep(2)
-                else:
-                    log(f"账号 {account_index} - ? 重启浏览器{max_restarts}次后仍无法进入登录页面")
-                    return False
-                    
-        except Exception as e:
-            restarts += 1
-            if restarts < max_restarts:
-                try:
-                    driver.quit()
-                except:
-                    pass
-                
-                # 重新初始化浏览器
-                chrome_options = Options()
-                chrome_options.add_argument("--headless=new")
-                chrome_options.add_argument("--no-sandbox")
-                chrome_options.add_argument("--disable-dev-shm-usage")
-                chrome_options.add_argument("--disable-gpu")
-                chrome_options.add_argument("--window-size=1920,1080")
-                chrome_options.add_argument(f"--user-data-dir={tempfile.mkdtemp()}")
-                chrome_options.add_argument("--disable-blink-features=AutomationControlled")
-                chrome_options.add_argument("--blink-settings=imagesEnabled=false")
-                chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
-                chrome_options.add_experimental_option('useAutomationExtension', False)
-
-                caps = DesiredCapabilities.CHROME
-                caps['goog:loggingPrefs'] = {'performance': 'ALL'}
-                
-                driver = webdriver.Chrome(options=chrome_options, desired_capabilities=caps)
-                driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-                
-                time.sleep(2)
-            else:
-                log(f"账号 {account_index} - ? 重启浏览器{max_restarts}次后仍出现异常: {e}")
-                return False
-    
-    return False
+    """打开登录页面并确认跳转到登录站点；不在函数内替换 driver。"""
+    try:
+        driver.get("https://oshwhub.com/sign_in")
+        log(f"账号 {account_index} - 已打开签到页")
+        WebDriverWait(driver, 15).until(
+            lambda d: "passport.jlc.com/login" in d.current_url
+        )
+        log(f"账号 {account_index} - 已进入登录页面")
+        return True
+    except Exception as e:
+        log(f"账号 {account_index} - 无法进入登录页面: {e}")
+        return False
 
 def check_password_error(driver, account_index):
     """检查页面是否显示密码错误提示"""
@@ -652,50 +584,49 @@ def sign_in_account(username, password, account_index, total_accounts, retry_cou
     
     log(f"开始处理账号 {account_index}/{total_accounts}{retry_label}")
     
-    chrome_options = Options()
-    chrome_options.add_argument("--headless=new")
-    chrome_options.add_argument("--no-sandbox")
-    chrome_options.add_argument("--disable-dev-shm-usage")
-    chrome_options.add_argument("--disable-gpu")
-    chrome_options.add_argument("--window-size=1920,1080")
-    chrome_options.add_argument(f"--user-data-dir={tempfile.mkdtemp()}")
-    chrome_options.add_argument("--disable-blink-features=AutomationControlled")
-    chrome_options.add_argument("--blink-settings=imagesEnabled=false")  # 禁用图像加载
-    chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
-    chrome_options.add_experimental_option('useAutomationExtension', False)
+    profile_dir = tempfile.mkdtemp(prefix=f"jlc-account-{account_index}-")
+    driver = None
 
-    caps = DesiredCapabilities.CHROME
-    caps['goog:loggingPrefs'] = {'performance': 'ALL'}
-    
-    driver = webdriver.Chrome(options=chrome_options, desired_capabilities=caps)
-    driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-    
-    wait = WebDriverWait(driver, 25)
-    
     # 记录详细结果
     result = {
         'account_index': account_index,
         'nickname': '未知',
         'oshwhub_status': '未知',
         'oshwhub_success': False,
-        'initial_points': 0,      # 签到前积分
-        'final_points': 0,        # 签到后积分
-        'points_reward': 0,       # 本次获得积分
-        'reward_results': [],     # 礼包领取结果
+        'initial_points': 0,
+        'final_points': 0,
+        'points_reward': 0,
+        'reward_results': [],
         'jindou_status': '未知',
         'jindou_success': False,
         'initial_jindou': 0,
         'final_jindou': 0,
         'jindou_reward': 0,
-        'has_jindou_reward': False,  # 金豆是否有额外奖励
+        'has_jindou_reward': False,
         'token_extracted': False,
         'secretkey_extracted': False,
         'retry_count': retry_count,
         'is_final_retry': is_final_retry,
-        'password_error': False  #标记密码错误
+        'password_error': False,
+        'manual_verification': False
     }
 
     try:
+        chrome_options = Options()
+        chrome_options.add_argument("--headless=new")
+        chrome_options.add_argument("--no-sandbox")
+        chrome_options.add_argument("--disable-dev-shm-usage")
+        chrome_options.add_argument("--disable-gpu")
+        chrome_options.add_argument("--window-size=1920,1080")
+        chrome_options.add_argument(f"--user-data-dir={profile_dir}")
+        chrome_options.add_argument("--blink-settings=imagesEnabled=false")
+
+        caps = DesiredCapabilities.CHROME
+        caps['goog:loggingPrefs'] = {'performance': 'ALL'}
+
+        driver = webdriver.Chrome(options=chrome_options, desired_capabilities=caps)
+        wait = WebDriverWait(driver, 25)
+
         # 1. 确保进入登录页面
         if not ensure_login_page(driver, account_index):
             result['oshwhub_status'] = '无法进入登录页'
@@ -754,58 +685,17 @@ def sign_in_account(username, password, account_index, total_accounts, retry_cou
             result['oshwhub_status'] = '密码错误'
             return result
 
-        # 处理滑块验证
-        WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.CSS_SELECTOR, ".btn_slide")))
+        # 不自动处理交互式验证码；出现时停止当前账号，避免绕过平台验证。
         try:
-            slider = wait.until(
-                EC.element_to_be_clickable((By.CSS_SELECTOR, ".btn_slide"))
+            WebDriverWait(driver, 3).until(
+                EC.visibility_of_element_located((By.CSS_SELECTOR, ".btn_slide"))
             )
-            
-            track = wait.until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, ".nc_scale"))
-            )
-            
-            track_width = track.size['width']
-            slider_width = slider.size['width']
-            move_distance = track_width - slider_width - 10
-            
-            log(f"账号 {account_index} - 检测到滑块验证码，滑动距离: {move_distance}px")
-            
-            actions = ActionChains(driver)
-            actions.click_and_hold(slider).perform()
-            time.sleep(0.5)
-            
-            quick_distance = int(move_distance * random.uniform(0.6, 0.8))
-            slow_distance = move_distance - quick_distance
-            
-            y_offset1 = random.randint(-2, 2)
-            actions.move_by_offset(quick_distance, y_offset1).perform()
-            time.sleep(random.uniform(0.1, 0.3))
-            
-            y_offset2 = random.randint(-2, 2)
-            actions.move_by_offset(slow_distance, y_offset2).perform()
-            time.sleep(random.uniform(0.05, 0.15))
-            
-            actions.release().perform()
-            log(f"账号 {account_index} - 滑块拖动完成")
-            
-            # 滑块验证后立即检查密码错误提示
-            time.sleep(1)  # 给错误提示一点时间显示
-            if check_password_error(driver, account_index):
-                result['password_error'] = True
-                result['oshwhub_status'] = '密码错误'
-                return result
-                
-            WebDriverWait(driver, 10).until(lambda d: "oshwhub.com" in d.current_url and "passport.jlc.com" not in d.current_url)
-            
-        except Exception as e:
-            log(f"账号 {account_index} - 滑块验证处理: {e}")
-            # 滑块验证失败后检查密码错误
-            time.sleep(1)
-            if check_password_error(driver, account_index):
-                result['password_error'] = True
-                result['oshwhub_status'] = '密码错误'
-                return result
+            log(f"账号 {account_index} - 检测到滑块验证，需要人工完成；本次跳过该账号")
+            result['oshwhub_status'] = '需要人工验证'
+            result['manual_verification'] = True
+            return result
+        except Exception:
+            pass
 
         # 等待跳转
         log(f"账号 {account_index} - 等待登录跳转...")
@@ -959,8 +849,13 @@ def sign_in_account(username, password, account_index, total_accounts, retry_cou
         log(f"账号 {account_index} - ? 程序执行错误: {e}")
         result['oshwhub_status'] = '执行异常'
     finally:
-        driver.quit()
-        log(f"账号 {account_index} - 浏览器已关闭")
+        if driver is not None:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        shutil.rmtree(profile_dir, ignore_errors=True)
+        log(f"账号 {account_index} - 浏览器已关闭，临时会话目录已清理")
     
     return result
 
@@ -991,7 +886,8 @@ def process_single_account(username, password, account_index, total_accounts):
         'secretkey_extracted': False,
         'retry_count': 0,  # 记录最后使用的retry_count
         'is_final_retry': False,
-        'password_error': False  # 标记密码错误
+        'password_error': False,  # 标记密码错误
+        'manual_verification': False
     }
     
     merged_success = {'oshwhub': False, 'jindou': False}
@@ -999,11 +895,17 @@ def process_single_account(username, password, account_index, total_accounts):
     for attempt in range(max_retries + 1):  # 第一次执行 + 重试次数
         result = sign_in_account(username, password, account_index, total_accounts, retry_count=attempt)
         
-        # 如果检测到密码错误，立即停止重试
+        # 密码错误或需要人工验证时，不重复提交登录请求。
         if result.get('password_error'):
             merged_result['password_error'] = True
             merged_result['oshwhub_status'] = '密码错误'
             merged_result['nickname'] = '未知'
+            break
+
+        if result.get('manual_verification'):
+            merged_result['manual_verification'] = True
+            merged_result['oshwhub_status'] = '需要人工验证'
+            merged_result['retry_count'] = result['retry_count']
             break
         
         # 合并开源平台结果：如果本次成功且之前未成功，则更新
@@ -1059,7 +961,7 @@ def execute_final_retry_for_failed_accounts(all_results, usernames, passwords, t
     # 找出需要最终重试的账号（排除密码错误的）
     failed_accounts = []
     for i, result in enumerate(all_results):
-        if (not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False):
+        if (not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False) and not result.get('manual_verification', False):
             failed_accounts.append({
                 'index': i,
                 'account_index': result['account_index'],
@@ -1264,30 +1166,53 @@ def push_summary():
 def main():
     global in_summary
     
-    if len(sys.argv) < 3:
-        print("用法: python jlc.py 账号1,账号2,账号3... 密码1,密码2,密码3... [失败退出标志]")
-        print("示例: python jlc.py user1,user2,user3 pwd1,pwd2,pwd3")
-        print("示例: python jlc.py user1,user2,user3 pwd1,pwd2,pwd3 true")
-        print("失败退出标志: 不传或任意值-关闭, true-开启(任意账号签到失败时返回非零退出码)")
-        sys.exit(1)
-    
-    usernames = [u.strip() for u in sys.argv[1].split(',') if u.strip()]
-    passwords = [p.strip() for p in sys.argv[2].split(',') if p.strip()]
-    
-    # 解析失败退出标志，默认为关闭
-    enable_failure_exit = False
-    if len(sys.argv) >= 4:
-        enable_failure_exit = (sys.argv[3].lower() == 'true')
-    
+    raw_accounts_json = os.getenv("JLC_ACCOUNTS_JSON", "").strip()
+    accounts = []
+
+    if raw_accounts_json:
+        try:
+            parsed_accounts = json.loads(raw_accounts_json)
+        except json.JSONDecodeError as e:
+            log(f"账号配置 JSON 格式错误: {e}")
+            sys.exit(1)
+
+        if not isinstance(parsed_accounts, list) or not parsed_accounts:
+            log("账号配置必须是非空 JSON 数组")
+            sys.exit(1)
+
+        for index, item in enumerate(parsed_accounts, 1):
+            if not isinstance(item, dict):
+                log(f"第 {index} 个账号配置必须是对象")
+                sys.exit(1)
+            username = item.get("username")
+            password = item.get("password")
+            if not isinstance(username, str) or not username.strip() or not isinstance(password, str) or not password.strip():
+                log(f"第 {index} 个账号缺少 username 或 password")
+                sys.exit(1)
+            accounts.append((username.strip(), password))
+    else:
+        # 兼容旧版两个 Secret：JLC_USERNAME / JLC_PASSWORD。
+        raw_usernames = os.getenv("JLC_USERNAME", "")
+        raw_passwords = os.getenv("JLC_PASSWORD", "")
+        if not raw_usernames or not raw_passwords:
+            log("未找到账号配置。请设置 JLC_ACCOUNTS_JSON，或设置旧版 JLC_USERNAME 和 JLC_PASSWORD。")
+            sys.exit(1)
+
+        usernames = [value.strip() for value in raw_usernames.split(",")]
+        passwords = [value.strip() for value in raw_passwords.split(",")]
+        if len(usernames) != len(passwords) or not usernames or any(not value for value in usernames + passwords):
+            log("账号和密码数量不匹配，或存在空值")
+            sys.exit(1)
+        accounts = list(zip(usernames, passwords))
+
+    usernames = [username for username, _ in accounts]
+    passwords = [password for _, password in accounts]
+    enable_failure_exit = os.getenv("FAILURE_EXIT", "false").lower() == "true"
+
     log(f"失败退出功能: {'开启' if enable_failure_exit else '关闭'}")
-    
-    if len(usernames) != len(passwords):
-        log("? 错误: 账号和密码数量不匹配!")
-        sys.exit(1)
-    
-    total_accounts = len(usernames)
+    total_accounts = len(accounts)
     log(f"开始处理 {total_accounts} 个账号的签到任务")
-    
+
     # 存储所有账号的结果
     all_results = []
     
@@ -1302,7 +1227,7 @@ def main():
             time.sleep(wait_time)
     
     # 检查是否有失败的账号，执行最终重试（排除密码错误的）
-    has_failed_accounts = any((not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False) for result in all_results)
+    has_failed_accounts = any((not result['oshwhub_success'] or not result['jindou_success']) and not result.get('password_error', False) and not result.get('manual_verification', False) for result in all_results)
     
     if has_failed_accounts:
         all_results = execute_final_retry_for_failed_accounts(all_results, usernames, passwords, total_accounts)

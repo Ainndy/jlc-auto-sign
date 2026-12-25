@@ -8,9 +8,13 @@ on:
     #在这里设置UTC运行时间，如果不知道怎么配置可以问AI
     #实际运行时间会比设置时间延迟一小时以内，取决于当时github资源占用情况。
 
+permissions:
+  contents: read
+
 jobs:
   running:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -35,5 +39,9 @@ jobs:
         uses: nanasess/setup-chromedriver@v2
 
       - name: 'Working'
-        run: |
-          python ./jlc.py ${{ secrets.JLC_USERNAME }} ${{ secrets.JLC_PASSWORD }}
+        env:
+          JLC_ACCOUNTS_JSON: ${{ secrets.JLC_ACCOUNTS_JSON }}
+          JLC_USERNAME: ${{ secrets.JLC_USERNAME }}
+          JLC_PASSWORD: ${{ secrets.JLC_PASSWORD }}
+          FAILURE_EXIT: "false"
+        run: python ./jlc.py
