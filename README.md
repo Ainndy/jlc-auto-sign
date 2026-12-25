@@ -126,16 +126,13 @@ pip install selenium requests
 
 5. 运行脚本
 
-```bash
-先通过本机的安全环境变量或密码管理器设置 `JLC_ACCOUNTS_JSON`，内容格式与上面的 JSON 示例相同，再运行：
+先通过本机的安全环境变量或密码管理器设置 `JLC_ACCOUNTS_JSON`，内容格式与上面的 JSON 示例相同，然后运行：
 
 ```bash
 python jlc.py
 ```
 
 不要把真实账号密码写入源码、提交到 Git，或作为命令行参数传递。每个账号每次执行都会使用独立的临时 Chrome 配置目录，执行结束后自动清理；GitHub Actions 的运行环境是临时环境，不会持久保存这些 Cookie。
-```
-
 ---
 
 ### 成功运行结果（节选）
